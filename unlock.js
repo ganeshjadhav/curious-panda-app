@@ -29,7 +29,6 @@
   function busy(on) {
     go.disabled = on;
     go.textContent = on ? 'Unlocking…' : 'Unlock';
-    pandaImg.src = on ? 'panda-calm.webp' : 'panda-magnifier.webp';
     pandaImg.classList.toggle('busy', on);
   }
 
@@ -49,11 +48,36 @@
     });
   }
 
-  async function openApp() {
+  // Sends a message to the service worker and waits (briefly) for its answer.
+  function tellWorker(data) {
+    var worker = navigator.serviceWorker.controller;
+    if (!worker) return Promise.resolve(null);
+    return new Promise(function (resolve) {
+      var channel = new MessageChannel();
+      var timer = setTimeout(function () { resolve(null); }, 4000);
+      channel.port1.onmessage = function (e) { clearTimeout(timer); resolve(e.data); };
+      worker.postMessage(data, [channel.port2]);
+    });
+  }
+
+  // Hands the keys straight to the service worker. iPhone Safari doesn't always let the
+  // worker see what this page just saved, so we don't rely on storage alone.
+  async function handOver(session) {
+    return tellWorker({ type: 'session', session: CP.toStored(session) });
+  }
+
+  async function openApp(session) {
     var controlled = await serviceWorkerReady();
-    if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage('unlocked');
-    if (controlled) location.replace(BASE + 'app/');
-    else location.replace(BASE + '?open=1'); // reload once so the worker takes over, then open
+    if (!controlled) { location.replace(BASE + '?open=1'); return; } // reload once so the worker takes over
+    session = session || await CP.getSession();
+    if (session) await handOver(session);
+    try { sessionStorage.setItem('cp-opening', String(Date.now())); } catch (e) { /* private mode */ }
+    location.replace(BASE + 'app/');
+  }
+
+  // True if we already tried to open the game in the last few seconds (stops a loop).
+  function triedJustNow() {
+    try { return Date.now() - Number(sessionStorage.getItem('cp-opening') || 0) < 8000; } catch (e) { return false; }
   }
 
   show.addEventListener('click', function () {
@@ -72,7 +96,7 @@
       await CP.unlock(player.value, password.value, BASE);
       password.value = '';
       say('Unlocked! Opening your game…', true);
-      await openApp();
+      await openApp(await CP.getSession().catch(function () { return null; }) || CP.lastSession);
     } catch (err) {
       var code = err && err.code;
       if (code === 'bad-login') say('That player name and password don’t match.');
@@ -92,14 +116,26 @@
     try {
       await serviceWorkerReady();
       var session = await CP.getSession();
+      if (locked === 'no-session' && session && !triedJustNow()) {
+        // The keys are on this device but the worker didn't find them: hand them over and try again.
+        say('Opening your game…', true);
+        await openApp(session);
+        return;
+      }
       if (locked) {
+        if (locked === 'no-session' && session) {
+          say('This browser isn’t letting the game read its saved keys. Unlock again; if it keeps happening, close the tab and open the game fresh. (code: keys-not-seen)');
+          if (!player.value) player.value = session.playerId;
+          (player.value ? password : player).focus();
+          return;
+        }
         if (locked === 'password-changed' || locked === 'no-access' || locked === 'wrong-key' || locked === 'error') await CP.lock();
         if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage('locked');
         say(REASONS[locked] || REASONS.error);
         if (session && session.playerId && !player.value) player.value = session.playerId;
       } else if (session) {
         say('Opening your game…', true);
-        location.replace(BASE + 'app/');
+        await openApp(session);
         return;
       } else if (params.has('signedout')) {
         say('Locked. Unlock again to play.', true);

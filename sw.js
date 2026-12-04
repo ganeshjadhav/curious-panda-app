@@ -1,17 +1,18 @@
 /* CuriousPanda service worker.
    Serves the app from ./app/ by decrypting the files in ./enc/ on this device.
    Encrypted files are cached, so the game keeps working offline.
-   2026.12.04-0846 is replaced by the version at publish time, so every publish installs a fresh worker. */
+   2026.12.04-0910 is replaced by the version at publish time, so every publish installs a fresh worker. */
 'use strict';
-importScripts('cp-crypto.js?v=2026.12.04-0846');
+importScripts('cp-crypto.js?v=2026.12.04-0910');
 
-var BUILD = '2026.12.04-0846';
+var BUILD = '2026.12.04-0910';
 var SHELL_CACHE = 'cp-shell-' + BUILD;
 var ENC_CACHE = 'cp-enc-v1';
-var SHELL_FILES = ['./', 'index.html', 'unlock.js', 'unlock.css', 'cp-crypto.js', 'icon.svg', 'manifest.webmanifest', 'panda-magnifier.webp', 'panda-calm.webp'];
+var SHELL_FILES = ['./', 'index.html', 'unlock.js', 'unlock.css', 'cp-crypto.js', 'icon.svg', 'manifest.webmanifest', 'panda-magnifier.webp', 'panda-calm.webp', 'logo.webp', 'favicon.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 var BASE = new URL('./', self.location.href).href;
 
 var current = null; // { version, files, key } for the open manifest
+var handed = null;  // session handed over by the unlock page, in case storage reads come back empty
 
 self.addEventListener('install', function (event) {
   event.waitUntil(caches.open(SHELL_CACHE)
@@ -26,7 +27,19 @@ self.addEventListener('activate', function (event) {
 });
 
 self.addEventListener('message', function (event) {
-  if (event.data === 'locked' || event.data === 'unlocked') current = null;
+  var data = event.data;
+  var reply = function (msg) { if (event.ports && event.ports[0]) event.ports[0].postMessage(msg); };
+  if (data === 'locked') { current = null; handed = null; reply({ ok: true }); return; }
+  if (data === 'unlocked') { current = null; reply({ ok: true }); return; }
+  if (data && data.type === 'session') {
+    // The unlock page hands over the keys; keep them here and save them from the worker's side too.
+    current = null;
+    handed = CP.fromStored(data.session);
+    event.waitUntil((handed ? CP.saveSession(handed).then(function () { return true; }, function () { return false; }) : Promise.resolve(false))
+      .then(function (saved) { reply({ ok: !!handed, saved: saved, build: BUILD }); }));
+    return;
+  }
+  if (data === 'ping') reply({ ok: true, build: BUILD });
 });
 
 // Encrypted files never change once published (new content gets a new name), so cache-first.
@@ -54,7 +67,8 @@ async function cleanOldFiles(files, version) {
 // Returns the open manifest, or { error: reason } when the game can't be opened.
 async function loadManifest(checkForUpdate) {
   var session;
-  try { session = await CP.getSession(); } catch (e) { return { error: 'storage' }; }
+  try { session = await CP.getSession(); } catch (e) { session = null; if (!handed) return { error: 'storage' }; }
+  if (!session && handed) session = handed;
   if (!session) return { error: 'no-session' };
   if (current && !checkForUpdate) return current;
   var latest = checkForUpdate ? await CP.latestVersion(BASE) : null;
@@ -70,12 +84,14 @@ async function loadManifest(checkForUpdate) {
       catch (e) {
         if (e.code !== 'wrong-key') throw e;
         session = await CP.refreshMaster(session, BASE); // new release with a new master key
+        if (handed) handed = session;
         m = await CP.openManifest(BASE, versions[i], session.masterRaw, cachedFetch);
       }
       current = { version: m.version, files: m.files, key: await CP.importAes(session.masterRaw) };
       if (session.version !== m.version) {
         session.version = m.version;
-        await CP.saveSession(session);
+        if (handed) handed = session;
+        await CP.saveSession(session).catch(function () {});
         cleanOldFiles(m.files, m.version).catch(function () {});
       }
       return current;

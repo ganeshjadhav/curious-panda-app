@@ -1,8 +1,9 @@
 /* CuriousPanda unlock helpers, shared by the unlock page and the service worker.
    Plain script (no modules) so the service worker can load it with importScripts.
 
-   Keys are kept on this device as plain bytes in IndexedDB (every browser, Safari included,
-   can store and read those from a service worker) and turned into CryptoKeys when used. */
+   Keys are kept on this device as base64 text, in IndexedDB and in Cache Storage, and turned into
+   CryptoKeys when used. The unlock page also hands the keys straight to the service worker, because
+   iPhone Safari doesn't always let the worker see what the page just saved. */
 (function (g) {
   'use strict';
   var subtle = g.crypto.subtle;
@@ -67,13 +68,79 @@
     });
   }
 
-  // A usable session has the key bytes. Sessions saved by older versions (CryptoKey objects) don't count.
-  async function getSession() {
-    var s = await tx('readonly', function (st) { return st.get(SESSION); });
-    return s && s.masterRaw instanceof Uint8Array && s.personalRaw instanceof Uint8Array ? s : null;
+  function b64(bytes) {
+    var s = '';
+    for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s);
   }
-  function saveSession(v) { return tx('readwrite', function (s) { return s.put(v, SESSION); }); }
-  function lock() { return tx('readwrite', function (s) { return s.delete(SESSION); }); }
+
+  // Key bytes from whatever a browser hands back: base64 text (current format), a typed array,
+  // an ArrayBuffer or a plain array. Safari doesn't always give back the same type it was given.
+  function toBytes(v) {
+    if (typeof v === 'string') { try { return unb64(v); } catch (e) { return null; } }
+    if (!v || typeof v !== 'object') return null;
+    if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength));
+    if (Object.prototype.toString.call(v) === '[object ArrayBuffer]') return new Uint8Array(v.slice(0));
+    if (Array.isArray(v)) return new Uint8Array(v);
+    return null;
+  }
+
+  // Stored form: keys as base64 text, which every browser stores and reads back unchanged.
+  function toStored(session) {
+    return { playerId: session.playerId, keyFile: session.keyFile, version: session.version, unlocked: session.unlocked,
+      personalKey: b64(session.personalRaw), masterKey: b64(session.masterRaw) };
+  }
+
+  // A usable session has both 32-byte keys. Sessions from versions before 0.3.2 (CryptoKey objects) don't count.
+  function fromStored(s) {
+    if (!s || typeof s !== 'object') return null;
+    var personal = toBytes(s.personalKey !== undefined ? s.personalKey : s.personalRaw);
+    var master = toBytes(s.masterKey !== undefined ? s.masterKey : s.masterRaw);
+    if (!personal || !master || personal.length !== 32 || master.length !== 32 || !s.keyFile) return null;
+    return { playerId: s.playerId, keyFile: s.keyFile, version: s.version, unlocked: s.unlocked, personalRaw: personal, masterRaw: master };
+  }
+
+  // The session is kept in two places, IndexedDB and Cache Storage, so either one is enough.
+  var SESSION_CACHE = 'cp-session';
+  var HERE = (g.document && g.document.currentScript && g.document.currentScript.src) || g.location.href; // this script sits at the site root
+  var SESSION_URL = new URL('./__cp-session', HERE).href;
+
+  async function cacheGet() {
+    try {
+      var hit = await (await caches.open(SESSION_CACHE)).match(SESSION_URL);
+      return hit ? await hit.json() : null;
+    } catch (e) { return null; }
+  }
+  async function cachePut(stored) {
+    try {
+      await (await caches.open(SESSION_CACHE)).put(SESSION_URL, new Response(JSON.stringify(stored), { headers: { 'Content-Type': 'application/json' } }));
+      return true;
+    } catch (e) { return false; }
+  }
+  async function cacheDelete() { try { await caches.delete(SESSION_CACHE); } catch (e) { /* nothing stored */ } }
+
+  async function getSession() {
+    var fromDb = null, dbError = null;
+    try { fromDb = fromStored(await tx('readonly', function (st) { return st.get(SESSION); })); }
+    catch (e) { dbError = e; }
+    if (fromDb) return fromDb;
+    var fromCache = fromStored(await cacheGet());
+    if (fromCache) return fromCache;
+    if (dbError) throw dbError;
+    return null;
+  }
+
+  async function saveSession(v) {
+    var stored = toStored(v);
+    var ok = await cachePut(stored);
+    try { await tx('readwrite', function (s) { return s.put(stored, SESSION); }); ok = true; }
+    catch (e) { if (!ok) throw e; }
+  }
+
+  async function lock() {
+    await cacheDelete();
+    try { await tx('readwrite', function (s) { return s.delete(SESSION); }); } catch (e) { /* nothing stored */ }
+  }
 
   async function fetchKeyFile(base, keyFile) {
     var res;
@@ -119,7 +186,9 @@
     var version = await latestVersion(base);
     if (!version) throw codedError('offline');
     var manifest = await openManifest(base, version, masterRaw, function (u) { return fetch(u, { cache: 'no-store' }); });
-    await saveSession({ playerId: id, keyFile: keyFile, personalRaw: personalRaw, masterRaw: masterRaw, version: manifest.version, unlocked: new Date().toISOString() });
+    var session = { playerId: id, keyFile: keyFile, personalRaw: personalRaw, masterRaw: masterRaw, version: manifest.version, unlocked: new Date().toISOString() };
+    g.CP.lastSession = session;
+    await saveSession(session);
     return { playerId: id, version: manifest.version };
   }
 
@@ -138,5 +207,6 @@
   g.CP = {
     decrypt: decrypt, importAes: importAes, unlock: unlock, refreshMaster: refreshMaster, openManifest: openManifest,
     latestVersion: latestVersion, getSession: getSession, saveSession: saveSession, lock: lock,
+    toStored: toStored, fromStored: fromStored,
   };
 })(self);

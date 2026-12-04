@@ -24,3 +24,7 @@ button:focus-visible { outline: 3px solid var(--lime); outline-offset: 2px; }
 .small { margin: 0; font-size: 13px; color: var(--soft); }
 .note { margin-top: auto; text-align: center; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+.build { opacity: .7; font-size: 11px; }
+.logo { width: 240px; height: auto; max-width: 70vw; filter: drop-shadow(0 8px 24px rgba(0,0,0,.35)); }
+.logo.busy { animation: bob 1.2s ease-in-out infinite; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
