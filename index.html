@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a1033">
+<meta name="robots" content="noindex">
+<title>CuriousPanda</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="unlock.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="hero">
+    <div class="panda" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="104" height="104"><circle cx="14" cy="14" r="10" fill="#1a1033"/><circle cx="50" cy="14" r="10" fill="#1a1033"/><circle cx="32" cy="35" r="25" fill="#fff"/><ellipse cx="22" cy="33" rx="7" ry="9" transform="rotate(-20 22 33)" fill="#1a1033"/><ellipse cx="42" cy="33" rx="7" ry="9" transform="rotate(20 42 33)" fill="#1a1033"/><circle cx="23" cy="32" r="3" fill="#fff"/><circle cx="41" cy="32" r="3" fill="#fff"/><ellipse cx="32" cy="44" rx="4" ry="3" fill="#1a1033"/></svg>
+    </div>
+    <h1>CuriousPanda</h1>
+    <p class="tag">Ten questions. One mystery. Can you crack it?</p>
+  </div>
+
+  <form id="unlock" class="card" novalidate>
+    <h2>Unlock your game</h2>
+    <label for="player">Player name</label>
+    <input id="player" name="player" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <label for="password">Password</label>
+    <div class="pw">
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button type="button" id="show" class="ghost" aria-pressed="false">Show</button>
+    </div>
+    <p id="msg" class="msg" role="alert" aria-live="polite"></p>
+    <button type="submit" id="go" class="primary">Unlock</button>
+    <p class="small">Your admin gives you your player name and password. Unlocking saves the game on this device so it works offline.</p>
+  </form>
+
+  <p class="small note">On iPhone: tap Share, then Add to Home Screen, so the game stays unlocked.</p>
+</main>
+<script src="cp-crypto.js"></script>
+<script src="unlock.js"></script>
+</body>
+</html>

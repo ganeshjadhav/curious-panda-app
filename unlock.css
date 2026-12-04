@@ -1,0 +1,24 @@
+:root { color-scheme: dark; --bg: #1a1033; --card: #261a47; --line: #3d2f6b; --ink: #fff; --soft: #c9bfe8; --lime: #c8f53c; --pink: #ff5c93; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.wrap { max-width: 420px; margin: 0 auto; padding: max(32px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 20px; min-height: 100vh; }
+.hero { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.panda { width: 132px; height: 132px; border-radius: 50%; background: var(--lime); display: grid; place-items: center; box-shadow: 0 0 0 10px var(--card); }
+h1 { margin: 8px 0 0; font-size: 34px; line-height: 1.05; font-weight: 800; letter-spacing: -0.01em; }
+h2 { margin: 0 0 4px; font-size: 20px; }
+.tag { margin: 0; color: var(--soft); }
+.card { background: var(--card); border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 8px; }
+label { font-size: 14px; font-weight: 600; color: var(--soft); margin-top: 6px; }
+input { width: 100%; min-height: 50px; border-radius: 14px; border: 2px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; padding: 0 14px; }
+input:focus { outline: none; border-color: var(--lime); }
+.pw { display: flex; gap: 8px; }
+button { font: inherit; cursor: pointer; border: 0; border-radius: 14px; min-height: 48px; }
+button:focus-visible { outline: 3px solid var(--lime); outline-offset: 2px; }
+.ghost { background: #33265c; color: var(--ink); padding: 0 14px; font-size: 14px; font-weight: 600; }
+.primary { background: var(--lime); color: var(--bg); font-size: 18px; font-weight: 800; min-height: 54px; margin-top: 6px; }
+.primary[disabled] { opacity: .6; cursor: progress; }
+.msg { margin: 0; min-height: 1.5em; color: #ff9fbf; font-size: 14px; }
+.msg.ok { color: var(--lime); }
+.small { margin: 0; font-size: 13px; color: var(--soft); }
+.note { margin-top: auto; text-align: center; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

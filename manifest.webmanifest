@@ -1,0 +1,13 @@
+{
+  "name": "CuriousPanda",
+  "short_name": "CuriousPanda",
+  "description": "Ten questions. One mystery. Can you crack it?",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1a1033",
+  "theme_color": "#1a1033",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
