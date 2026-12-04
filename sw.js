@@ -1,6 +1,6 @@
 'use strict';
-importScripts('cp-crypto.js?v=2026.12.04-1018');
-var BUILD = '2026.12.04-1018';
+importScripts('cp-crypto.js?v=2026.12.04-1020');
+var BUILD = '2026.12.04-1020';
 var SHELL_CACHE = 'cp-shell-' + BUILD;
 var ENC_CACHE = 'cp-enc-v1';
 var SHELL_FILES = ['./', 'index.html', 'unlock.js', 'unlock.css', 'cp-crypto.js', 'icon.svg', 'manifest.webmanifest', 'panda-magnifier.webp', 'panda-calm.webp', 'logo.webp', 'favicon.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
