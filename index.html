@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#1a1033">
 <meta name="robots" content="noindex">
 <title>CuriousPanda</title>
@@ -12,18 +12,27 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="CuriousPanda">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="unlock.css?v=2026.12.04-1008">
+<link rel="stylesheet" href="unlock.css?v=2026.12.04-1018">
 </head>
 <body>
+<div class="rotate" aria-live="polite">
+  <img class="rotate-logo" src="logo.webp" alt="" width="120" height="126">
+  <div class="rotate-phone" aria-hidden="true"></div>
+  <p class="rotate-title">Turn your phone upright</p>
+  <p class="rotate-text">CuriousPanda works best in portrait.</p>
+</div>
 <main class="wrap">
   <div class="hero">
     <img class="logo" id="panda" src="logo.webp" alt="" width="240" height="252">
     <h1 class="sr-only">CuriousPanda</h1>
     <p class="tag">Ten questions. One mystery. Can you crack it?</p>
   </div>
-
+  <section id="saved" class="card saved" hidden>
+    <h2>Who's playing?</h2>
+    <div id="saved-list" class="saved-list"></div>
+  </section>
   <form id="unlock" class="card" novalidate>
-    <h2>Unlock your game</h2>
+    <h2 id="form-title">Unlock your game</h2>
     <label for="player">Player name</label>
     <input id="player" name="player" autocomplete="username" autocapitalize="none" spellcheck="false" required>
     <label for="password">Password</label>
@@ -33,13 +42,13 @@
     </div>
     <p id="msg" class="msg" role="alert" aria-live="polite"></p>
     <button type="submit" id="go" class="primary">Unlock</button>
+    <a id="cancel-add" class="cancel" href="app/" hidden>Back to the game</a>
     <p class="small">Your admin gives you your player name and password. Unlocking saves the game on this device so it works offline.</p>
   </form>
-
   <p class="small note">On iPhone: tap Share, then Add to Home Screen, so the game stays unlocked.</p>
-  <p class="small note build">Version 2026.12.04-1008</p>
+  <p class="small note build">Version 2026.12.04-1018</p>
 </main>
-<script src="cp-crypto.js?v=2026.12.04-1008"></script>
-<script src="unlock.js?v=2026.12.04-1008"></script>
+<script src="cp-crypto.js?v=2026.12.04-1018"></script>
+<script src="unlock.js?v=2026.12.04-1018"></script>
 </body>
 </html>
