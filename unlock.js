@@ -6,6 +6,17 @@ document.addEventListener('gesturestart', stop, { passive: false });
 document.addEventListener('gesturechange', stop, { passive: false });
 document.addEventListener('touchmove', function (e) { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
 try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(function () {}); } catch (e) {  }
+function phoneLandscape() {
+var mm = window.matchMedia;
+var landscape = mm ? mm('(orientation: landscape)').matches : window.innerWidth > window.innerHeight;
+var touch = (mm && mm('(pointer: coarse)').matches) || 'ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0;
+return landscape && touch && window.innerHeight <= 540 && Math.min(window.innerWidth, window.innerHeight) <= 560;
+}
+function updateOrientation() { document.documentElement.classList.toggle('cp-landscape', phoneLandscape()); }
+window.addEventListener('resize', updateOrientation);
+window.addEventListener('orientationchange', function () { setTimeout(updateOrientation, 120); });
+try { window.matchMedia('(orientation: landscape)').addEventListener('change', updateOrientation); } catch (e) {  }
+updateOrientation();
 })();
 var BASE = new URL('./', location.href).href;
 var form = document.getElementById('unlock');
