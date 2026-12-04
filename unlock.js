@@ -68,7 +68,14 @@
 
   async function openApp(session) {
     var controlled = await serviceWorkerReady();
-    if (!controlled) { location.replace(BASE + '?open=1'); return; } // reload once so the worker takes over
+    if (!controlled) {
+      // Reload once so the worker takes over; if that already happened, say so instead of looping.
+      var last = 0;
+      try { last = Number(sessionStorage.getItem('cp-reloaded') || 0); sessionStorage.setItem('cp-reloaded', String(Date.now())); } catch (e) { /* private mode */ }
+      if (Date.now() - last < 15000) { say(REASONS.storage); busy(false); return; }
+      location.replace(BASE + '?open=1');
+      return;
+    }
     session = session || await CP.getSession();
     if (session) await handOver(session);
     try { sessionStorage.setItem('cp-opening', String(Date.now())); } catch (e) { /* private mode */ }
@@ -78,6 +85,47 @@
   // True if we already tried to open the game in the last few seconds (stops a loop).
   function triedJustNow() {
     try { return Date.now() - Number(sessionStorage.getItem('cp-opening') || 0) < 8000; } catch (e) { return false; }
+  }
+
+  // Keep the game's storage from being cleared by the browser, and save the password with the
+  // phone's password manager, so the game doesn't ask for it again.
+  async function rememberLogin(id, pw) {
+    try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { /* not supported */ }
+    try { localStorage.setItem('cp-player', id); } catch (e) { /* private mode */ }
+    try {
+      if (window.PasswordCredential && navigator.credentials) {
+        await Promise.race([navigator.credentials.store(new PasswordCredential({ id: id, password: pw, name: id })),
+          new Promise(function (r) { setTimeout(r, 3000); })]);
+      }
+    } catch (e) { /* the browser said no */ }
+  }
+
+  // If the keys are gone but the phone saved the password, unlock without asking.
+  async function savedLogin() {
+    try {
+      if (!window.PasswordCredential || !navigator.credentials) return null;
+      var cred = await Promise.race([navigator.credentials.get({ password: true, mediation: 'optional' }),
+        new Promise(function (r) { setTimeout(function () { r(null); }, 4000); })]);
+      return cred && cred.password ? cred : null;
+    } catch (e) { return null; }
+  }
+
+  async function autoUnlock() {
+    var cred = await savedLogin();
+    if (!cred) return false;
+    player.value = cred.id;
+    busy(true);
+    say('Signing you in…', true);
+    try {
+      await CP.unlock(cred.id, cred.password, BASE);
+      say('Unlocked! Opening your game…', true);
+      await openApp(await CP.getSession().catch(function () { return null; }) || CP.lastSession);
+      return true;
+    } catch (e) {
+      busy(false);
+      say(e && e.code === 'bad-login' ? 'Your saved password no longer works. Enter your new one.' : '');
+      return false;
+    }
   }
 
   show.addEventListener('click', function () {
@@ -94,6 +142,7 @@
     say('');
     try {
       await CP.unlock(player.value, password.value, BASE);
+      await rememberLogin(player.value.trim(), password.value);
       password.value = '';
       say('Unlocked! Opening your game…', true);
       await openApp(await CP.getSession().catch(function () { return null; }) || CP.lastSession);
@@ -122,6 +171,7 @@
         await openApp(session);
         return;
       }
+      if (locked === 'no-session' && !session && await autoUnlock()) return;
       if (locked) {
         if (locked === 'no-session' && session) {
           say('This browser isn’t letting the game read its saved keys. Unlock again; if it keeps happening, close the tab and open the game fresh. (code: keys-not-seen)');
@@ -139,7 +189,10 @@
         return;
       } else if (params.has('signedout')) {
         say('Locked. Unlock again to play.', true);
+      } else if (await autoUnlock()) {
+        return;
       }
+      if (!player.value) { try { player.value = localStorage.getItem('cp-player') || ''; } catch (e) { /* private mode */ } }
     } catch (e) {
       if (e && e.code === 'storage') say(REASONS.storage);
     }
