@@ -1,11 +1,11 @@
 /* CuriousPanda service worker.
    Serves the app from ./app/ by decrypting the files in ./enc/ on this device.
    Encrypted files are cached, so the game keeps working offline.
-   2026.12.04-1001 is replaced by the version at publish time, so every publish installs a fresh worker. */
+   2026.12.04-1008 is replaced by the version at publish time, so every publish installs a fresh worker. */
 'use strict';
-importScripts('cp-crypto.js?v=2026.12.04-1001');
+importScripts('cp-crypto.js?v=2026.12.04-1008');
 
-var BUILD = '2026.12.04-1001';
+var BUILD = '2026.12.04-1008';
 var SHELL_CACHE = 'cp-shell-' + BUILD;
 var ENC_CACHE = 'cp-enc-v1';
 var SHELL_FILES = ['./', 'index.html', 'unlock.js', 'unlock.css', 'cp-crypto.js', 'icon.svg', 'manifest.webmanifest', 'panda-magnifier.webp', 'panda-calm.webp', 'logo.webp', 'favicon.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
