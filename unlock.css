@@ -3,7 +3,9 @@
 html, body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .wrap { max-width: 420px; margin: 0 auto; padding: max(32px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 20px; min-height: 100vh; }
 .hero { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.panda { width: 132px; height: 132px; border-radius: 50%; background: var(--lime); display: grid; place-items: center; box-shadow: 0 0 0 10px var(--card); }
+.panda { width: 180px; height: 180px; object-fit: contain; }
+.panda.busy { animation: bob 1.2s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-6px); } }
 h1 { margin: 8px 0 0; font-size: 34px; line-height: 1.05; font-weight: 800; letter-spacing: -0.01em; }
 h2 { margin: 0 0 4px; font-size: 20px; }
 .tag { margin: 0; color: var(--soft); }

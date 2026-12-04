@@ -1,5 +1,8 @@
 /* CuriousPanda unlock helpers, shared by the unlock page and the service worker.
-   Plain script (no modules) so the service worker can load it with importScripts. */
+   Plain script (no modules) so the service worker can load it with importScripts.
+
+   Keys are kept on this device as plain bytes in IndexedDB (every browser, Safari included,
+   can store and read those from a service worker) and turned into CryptoKeys when used. */
 (function (g) {
   'use strict';
   var subtle = g.crypto.subtle;
@@ -28,7 +31,6 @@
       base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   }
 
-  // Keys are stored as non-extractable CryptoKey objects: usable on this device, not readable.
   function importAes(raw) {
     return subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
   }
@@ -42,12 +44,15 @@
 
   function normalize(id) { return String(id).trim().toLowerCase(); }
 
+  function codedError(code, detail) { var e = new Error(detail || code); e.code = code; return e; }
+
   function openDb() {
     return new Promise(function (resolve, reject) {
-      var req = indexedDB.open(DB_NAME, 1);
+      var req;
+      try { req = indexedDB.open(DB_NAME, 1); } catch (e) { reject(codedError('storage')); return; }
       req.onupgradeneeded = function () { req.result.createObjectStore(STORE); };
       req.onsuccess = function () { resolve(req.result); };
-      req.onerror = function () { reject(req.error); };
+      req.onerror = function () { reject(codedError('storage', req.error && req.error.message)); };
     });
   }
 
@@ -57,16 +62,18 @@
       var t = db.transaction(STORE, mode);
       var req = fn(t.objectStore(STORE));
       t.oncomplete = function () { db.close(); resolve(req ? req.result : undefined); };
-      t.onerror = function () { db.close(); reject(t.error); };
-      t.onabort = function () { db.close(); reject(t.error); };
+      t.onerror = function () { db.close(); reject(codedError('storage', t.error && t.error.message)); };
+      t.onabort = function () { db.close(); reject(codedError('storage', t.error && t.error.message)); };
     });
   }
 
-  function getSession() { return tx('readonly', function (s) { return s.get(SESSION); }); }
+  // A usable session has the key bytes. Sessions saved by older versions (CryptoKey objects) don't count.
+  async function getSession() {
+    var s = await tx('readonly', function (st) { return st.get(SESSION); });
+    return s && s.masterRaw instanceof Uint8Array && s.personalRaw instanceof Uint8Array ? s : null;
+  }
   function saveSession(v) { return tx('readwrite', function (s) { return s.put(v, SESSION); }); }
   function lock() { return tx('readwrite', function (s) { return s.delete(SESSION); }); }
-
-  function codedError(code) { var e = new Error(code); e.code = code; return e; }
 
   async function fetchKeyFile(base, keyFile) {
     var res;
@@ -77,7 +84,26 @@
     return res.json();
   }
 
-  // Password -> personal key -> master key. Stores both keys on this device.
+  async function latestVersion(base) {
+    try {
+      var res = await fetch(base + 'version.json', { cache: 'no-store' });
+      if (res.ok) return (await res.json()).version;
+    } catch (e) { /* offline */ }
+    return null;
+  }
+
+  // Opens the encrypted list of game files for a version with the given master key bytes.
+  async function openManifest(base, version, masterRaw, fetcher) {
+    var res = await (fetcher || fetch)(base + 'enc/manifest-' + version + '.bin');
+    if (!res.ok) throw codedError('missing-files', 'manifest ' + version + ' ' + res.status);
+    var blob = new Uint8Array(await res.arrayBuffer());
+    var data;
+    try { data = await decrypt(await importAes(masterRaw), blob); }
+    catch (e) { throw codedError('wrong-key'); }
+    return JSON.parse(new TextDecoder().decode(data));
+  }
+
+  // Password -> personal key -> master key. Checks the game files open, then stores the keys.
   async function unlock(playerId, password, base) {
     var id = normalize(playerId);
     var keyFile = await sha256Hex('curiouspanda:' + id);
@@ -89,24 +115,28 @@
       var pk = await passwordKey(password, unb64(sealed.salt), sealed.iterations);
       personalRaw = await decrypt(pk, unb64(sealed.wrappedPersonalKey));
     } catch (e) { throw codedError('bad-login'); }
-    var personal = await importAes(personalRaw);
-    var master = await importAes(await decrypt(personal, unb64(sealed.wrappedMasterKey)));
-    await saveSession({ playerId: id, keyFile: keyFile, personal: personal, master: master, unlocked: new Date().toISOString() });
-    return id;
+    var masterRaw = await decrypt(await importAes(personalRaw), unb64(sealed.wrappedMasterKey));
+    var version = await latestVersion(base);
+    if (!version) throw codedError('offline');
+    var manifest = await openManifest(base, version, masterRaw, function (u) { return fetch(u, { cache: 'no-store' }); });
+    await saveSession({ playerId: id, keyFile: keyFile, personalRaw: personalRaw, masterRaw: masterRaw, version: manifest.version, unlocked: new Date().toISOString() });
+    return { playerId: id, version: manifest.version };
   }
 
-  // After a new release with a new master key: fetch the player's key file again and
-  // open the new master key with the stored personal key. No password needed.
+  // After a release with a new master key: fetch this player's key file again and open the
+  // new master key with the stored personal key. No password needed.
   async function refreshMaster(session, base) {
     var sealed = await fetchKeyFile(base, session.keyFile);
-    var master = await importAes(await decrypt(session.personal, unb64(sealed.wrappedMasterKey)));
-    session.master = master;
+    var masterRaw;
+    try { masterRaw = await decrypt(await importAes(session.personalRaw), unb64(sealed.wrappedMasterKey)); }
+    catch (e) { throw codedError('password-changed'); }
+    session.masterRaw = masterRaw;
     await saveSession(session);
     return session;
   }
 
   g.CP = {
-    decrypt: decrypt, unlock: unlock, refreshMaster: refreshMaster,
-    getSession: getSession, saveSession: saveSession, lock: lock,
+    decrypt: decrypt, importAes: importAes, unlock: unlock, refreshMaster: refreshMaster, openManifest: openManifest,
+    latestVersion: latestVersion, getSession: getSession, saveSession: saveSession, lock: lock,
   };
 })(self);
