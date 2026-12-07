@@ -18,6 +18,44 @@ window.addEventListener('orientationchange', function () { setTimeout(updateOrie
 try { window.matchMedia('(orientation: landscape)').addEventListener('change', updateOrientation); } catch (e) {  }
 updateOrientation();
 })();
+(function () {
+var box = document.getElementById('install');
+if (!box) return;
+var titleEl = document.getElementById('install-title');
+var stepsEl = document.getElementById('install-steps');
+var btn = document.getElementById('install-btn');
+var mm = window.matchMedia;
+var standalone = (mm && mm('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+if (standalone) return;
+var ua = navigator.userAgent || '';
+var isIOS = /iphone|ipad|ipod/i.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+var isAndroid = /android/i.test(ua);
+if (isIOS) {
+titleEl.textContent = 'Add CuriousPanda to your Home Screen';
+stepsEl.textContent = 'In Safari, tap the Share button at the bottom, then “Add to Home Screen”. Open the game from its new icon so it stays unlocked and works offline.';
+box.hidden = false;
+} else if (isAndroid) {
+titleEl.textContent = 'Install CuriousPanda';
+stepsEl.textContent = 'Tap the ⋮ menu in the top corner, then “Install app” (or “Add to Home screen”). Open it from the icon so it works offline.';
+box.hidden = false;
+}
+var deferred = null;
+window.addEventListener('beforeinstallprompt', function (e) {
+e.preventDefault();
+deferred = e;
+titleEl.textContent = 'Install CuriousPanda';
+stepsEl.textContent = 'Install the game so it works offline and stays unlocked on this device.';
+btn.hidden = false;
+box.hidden = false;
+});
+btn.addEventListener('click', function () {
+if (!deferred) return;
+deferred.prompt();
+var choice = deferred.userChoice;
+if (choice && choice.then) choice.then(function () { deferred = null; btn.hidden = true; });
+});
+window.addEventListener('appinstalled', function () { box.hidden = true; });
+})();
 var BASE = new URL('./', location.href).href;
 var form = document.getElementById('unlock');
 var player = document.getElementById('player');
