@@ -68,6 +68,7 @@ var REASONS = {
 'no-session': 'Unlock to play.',
 'password-changed': 'Your password was changed. Unlock again with your new password.',
 'no-access': 'This player can no longer open the game. Ask your admin.',
+'devlimit': 'This phone is over the device limit for this player. Ask your admin to remove an old device, then unlock again.',
 'wrong-key': 'The game was updated in a way this device can’t open. Unlock again.',
 'missing-files': 'Some game files are missing on the server. Ask your admin to publish again.',
 'offline': 'Couldn’t reach the game files. Connect to the internet and try again.',
@@ -215,6 +216,19 @@ return;
 }
 var params = new URLSearchParams(location.search);
 var locked = params.get('locked');
+var mm = /[#&]login=([^&]+)/.exec(location.hash || '');
+if (mm) {
+var creds = null;
+try { creds = JSON.parse(decodeURIComponent(escape(atob(mm[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { creds = null; }
+try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
+if (creds && creds.u && creds.k) {
+try { await serviceWorkerReady(); } catch (e) {  }
+player.value = creds.u; password.value = creds.k;
+say('Signing you in…', true);
+if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true }));
+return;
+}
+}
 if (params.has('add')) {
 try { await serviceWorkerReady(); } catch (e) {  }
 document.getElementById('form-title').textContent = 'Add a player to this phone';
@@ -239,7 +253,8 @@ if (!player.value) player.value = session.playerId;
 (player.value ? password : player).focus();
 return;
 }
-if (locked === 'no-access' && session) { try { await CP.forgetAccount(session.playerId); } catch (e) {  } }
+if ((locked === 'no-access' || locked === 'devlimit') && session) { try { await CP.forgetAccount(session.playerId); } catch (e) {  } }
+if (locked === 'devlimit') { try { if (navigator.credentials && navigator.credentials.preventSilentAccess) await navigator.credentials.preventSilentAccess(); } catch (e) {  } }
 if (locked === 'password-changed' || locked === 'no-access' || locked === 'wrong-key' || locked === 'error') await CP.lock();
 if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage('locked');
 say(REASONS[locked] || REASONS.error);
