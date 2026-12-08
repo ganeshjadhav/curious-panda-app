@@ -216,12 +216,19 @@ return;
 }
 var params = new URLSearchParams(location.search);
 var locked = params.get('locked');
-var mm = /[#&]login=([^&]+)/.exec(location.hash || '');
-if (mm) {
+var hash = location.hash || '';
 var creds = null;
-try { creds = JSON.parse(decodeURIComponent(escape(atob(mm[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { creds = null; }
+var nu = /[#&]u=([^&]+)/.exec(hash);
+var nk = /[#&]k=([^&]+)/.exec(hash);
+if (nu && nk) {
+try { creds = { u: decodeURIComponent(nu[1]), k: decodeURIComponent(nk[1]) }; } catch (e) { creds = null; }
+} else {
+var mm = /[#&]login=([^&]+)/.exec(hash);
+if (mm) { try { creds = JSON.parse(decodeURIComponent(escape(atob(mm[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { creds = null; } }
+}
+if (creds) {
 try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
-if (creds && creds.u && creds.k) {
+if (creds.u && creds.k) {
 try { await serviceWorkerReady(); } catch (e) {  }
 player.value = creds.u; password.value = creds.k;
 say('Signing you in…', true);
