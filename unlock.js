@@ -127,9 +127,21 @@ location.replace(BASE + 'app/');
 function triedJustNow() {
 try { return Date.now() - Number(sessionStorage.getItem('cp-opening') || 0) < 8000; } catch (e) { return false; }
 }
+function encCred(o) { try { return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) { return ''; } }
+function decCred(s) { try { return JSON.parse(decodeURIComponent(escape(atob(String(s).replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return null; } }
+function readCreds(s) {
+var u = /[?#&]u=([^&]+)/.exec(s), k = /[?#&]k=([^&]+)/.exec(s);
+if (u && k) { try { return { u: decodeURIComponent(u[1]), k: decodeURIComponent(k[1]) }; } catch (e) { return null; } }
+var m = /[?#&]login=([^&]+)/.exec(s);
+return m ? decCred(m[1]) : null;
+}
+function saveCred(id, pw) { try { localStorage.setItem('cp-cred', encCred({ u: id, k: pw })); } catch (e) {  } }
+function readStoredCred() { try { var v = localStorage.getItem('cp-cred'); return v ? decCred(v) : null; } catch (e) { return null; } }
+function clearCreds() { try { localStorage.removeItem('cp-cred'); } catch (e) {  } }
 async function rememberLogin(id, pw) {
 try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {  }
 try { localStorage.setItem('cp-player', id); } catch (e) {  }
+saveCred(id, pw);
 try {
 if (window.PasswordCredential && navigator.credentials) {
 await Promise.race([navigator.credentials.store(new PasswordCredential({ id: id, password: pw, name: id })),
@@ -139,11 +151,14 @@ new Promise(function (r) { setTimeout(r, 3000); })]);
 }
 async function savedLogin() {
 try {
-if (!window.PasswordCredential || !navigator.credentials) return null;
+if (window.PasswordCredential && navigator.credentials) {
 var cred = await Promise.race([navigator.credentials.get({ password: true, mediation: 'optional' }),
 new Promise(function (r) { setTimeout(function () { r(null); }, 4000); })]);
-return cred && cred.password ? cred : null;
-} catch (e) { return null; }
+if (cred && cred.password) return cred;
+}
+} catch (e) {  }
+var s = readStoredCred();
+return s && s.u && s.k ? { id: s.u, password: s.k } : null;
 }
 async function autoUnlock() {
 var cred = await savedLogin();
@@ -216,18 +231,10 @@ return;
 }
 var params = new URLSearchParams(location.search);
 var locked = params.get('locked');
-var hash = location.hash || '';
-var creds = null;
-var nu = /[#&]u=([^&]+)/.exec(hash);
-var nk = /[#&]k=([^&]+)/.exec(hash);
-if (nu && nk) {
-try { creds = { u: decodeURIComponent(nu[1]), k: decodeURIComponent(nk[1]) }; } catch (e) { creds = null; }
-} else {
-var mm = /[#&]login=([^&]+)/.exec(hash);
-if (mm) { try { creds = JSON.parse(decodeURIComponent(escape(atob(mm[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { creds = null; } }
-}
+try { var sc = localStorage.getItem('cp-cred'); var ml = document.querySelector('link[rel=manifest]'); if (sc && ml) ml.href = 'manifest.webmanifest?login=' + sc; } catch (e) {  }
+var creds = readCreds(location.hash || '') || readCreds(location.search || '');
 if (creds) {
-try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
+try { history.replaceState(null, '', location.pathname); } catch (e) { location.hash = ''; }
 if (creds.u && creds.k) {
 try { await serviceWorkerReady(); } catch (e) {  }
 player.value = creds.u; password.value = creds.k;
@@ -262,6 +269,7 @@ return;
 }
 if ((locked === 'no-access' || locked === 'devlimit') && session) { try { await CP.forgetAccount(session.playerId); } catch (e) {  } }
 if (locked === 'devlimit') { try { if (navigator.credentials && navigator.credentials.preventSilentAccess) await navigator.credentials.preventSilentAccess(); } catch (e) {  } }
+clearCreds();
 if (locked === 'password-changed' || locked === 'no-access' || locked === 'wrong-key' || locked === 'error') await CP.lock();
 if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage('locked');
 say(REASONS[locked] || REASONS.error);
@@ -271,6 +279,7 @@ say('Opening your game…', true);
 await openApp(session);
 return;
 } else if (params.has('signedout')) {
+clearCreds();
 say('Locked. Unlock again to play.', true);
 } else if (await autoUnlock()) {
 return;

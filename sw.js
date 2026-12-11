@@ -1,6 +1,6 @@
 'use strict';
-importScripts('cp-crypto.js?v=2026.12.08-1831');
-var BUILD = '2026.12.08-1831';
+importScripts('cp-crypto.js?v=2026.12.11-1533');
+var BUILD = '2026.12.11-1533';
 var SHELL_CACHE = 'cp-shell-' + BUILD;
 var ENC_CACHE = 'cp-enc-v1';
 var SHELL_FILES = ['./', 'index.html', 'unlock.js', 'unlock.css', 'cp-crypto.js', 'icon.svg', 'manifest.webmanifest', 'panda-magnifier.webp', 'panda-calm.webp', 'logo.webp', 'favicon.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
@@ -123,5 +123,15 @@ return new Response('Could not open the game.', { status: 503 });
 }));
 return;
 }
+if (rel === 'manifest.webmanifest' && /[?&]login=/.test(req.url)) { event.respondWith(serveManifestWithLogin(req)); return; }
 if (SHELL_FILES.indexOf(rel === '' ? './' : rel) !== -1) event.respondWith(serveShell(req));
 });
+async function serveManifestWithLogin(request) {
+var login = (/[?&]login=([^&]+)/.exec(request.url) || [])[1] || '';
+var base = await serveShell(new Request(BASE + 'manifest.webmanifest'));
+try {
+var m = JSON.parse(await base.text());
+m.start_url = './?login=' + login + '&open=1';
+return new Response(JSON.stringify(m), { headers: { 'Content-Type': 'application/manifest+json' } });
+} catch (e) { return serveShell(new Request(BASE + 'manifest.webmanifest')); }
+}
